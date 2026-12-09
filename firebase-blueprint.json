@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "UsernameClaim": {
+      "title": "Username Claim",
+      "description": "Atomic unique handle reservation linking a lowercase @username to an owner UID.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9][a-z0-9_-]{2,29}$",
+          "description": "Unique lowercase public handle."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the handle owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the username was claimed."
+        }
+      },
+      "required": ["username", "ownerId", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "Public Contact Profile",
+      "description": "Opt-in permanent public contact card discoverable forever by @username.",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9][a-z0-9_-]{2,29}$",
+          "description": "Unique lowercase handle matching document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Public display name shown on the contact card."
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Short role, title, or tagline."
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Short public bio or contact note."
+        },
+        "publicEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Opt-in public email address."
+        },
+        "publicPhone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Opt-in public phone number."
+        },
+        "website": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Opt-in public website or portfolio URL."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Opt-in public city or region."
+        },
+        "isDiscoverable": {
+          "type": "boolean",
+          "description": "Whether the profile appears in the open public directory listing."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "username",
+        "ownerId",
+        "displayName",
+        "headline",
+        "bio",
+        "publicEmail",
+        "publicPhone",
+        "website",
+        "location",
+        "isDiscoverable",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserAccount": {
+      "title": "User Private Account",
+      "description": "Private user account metadata strictly isolated to the account owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30,
+          "description": "Claimed unique @username or empty string if unclaimed."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Account display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Private account email from Firebase Auth."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "username", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "SavedContact": {
+      "title": "Saved Personal Contact",
+      "description": "Private contact entry stored in a user's permanent personal cloud vault.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Contact full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Contact phone number."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Contact email address."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Personal notes about this contact."
+        },
+        "linkedUsername": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30,
+          "description": "Optional @username linking back to a public profile."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "phone",
+        "email",
+        "notes",
+        "linkedUsername",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Atomic unique handle reservation documents."
+    },
+    "/public_profiles/{username}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Opt-in public contact cards discoverable by @username."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private owner-only user account records."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/SavedContact" },
+      "description": "Private owner-only personal contact vault subcollection."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Contacts Manager",
+  "description": "API-driven contact management application to add, view, edit, and delete contacts.",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

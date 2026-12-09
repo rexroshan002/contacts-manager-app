@@ -1,0 +1,280 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(handle) {
+      return handle is string && handle.size() >= 3 && handle.size() <= 30 && handle.matches('^[a-z0-9][a-z0-9_\\-]{2,29}$');
+    }
+
+    function isOptionalUsername(handle) {
+      return handle is string && (handle.size() == 0 || isValidUsername(handle));
+    }
+
+    function isParentUserOwner(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUsernameClaim(data, username) {
+      return data.keys().hasAll(['username', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['username', 'ownerId', 'createdAt'])
+        && data.username == username
+        && isValidUsername(data.username)
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicProfile(data, username) {
+      return data.keys().hasAll([
+          'username', 'ownerId', 'displayName', 'headline', 'bio',
+          'publicEmail', 'publicPhone', 'website', 'location',
+          'isDiscoverable', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'username', 'ownerId', 'displayName', 'headline', 'bio',
+          'publicEmail', 'publicPhone', 'website', 'location',
+          'isDiscoverable', 'createdAt', 'updatedAt'
+        ])
+        && data.username == username
+        && isValidUsername(data.username)
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.headline is string && data.headline.size() <= 120
+        && data.bio is string && data.bio.size() <= 300
+        && data.publicEmail is string && data.publicEmail.size() <= 120
+        && data.publicPhone is string && data.publicPhone.size() <= 40
+        && data.website is string && data.website.size() <= 200
+        && data.location is string && data.location.size() <= 80
+        && data.isDiscoverable is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'username', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'username', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isOptionalUsername(data.username)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedContact(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'phone', 'email', 'notes',
+          'linkedUsername', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'phone', 'email', 'notes',
+          'linkedUsername', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.phone is string && data.phone.size() <= 40
+        && data.email is string && data.email.size() <= 120
+        && data.notes is string && data.notes.size() <= 300
+        && isOptionalUsername(data.linkedUsername)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- 1. Atomic Unique Username Registry ---
+    match /usernames/{username} {
+      // Anyone can check availability of a specific handle; no bulk scraping
+      allow get: if isValidUsername(username);
+      allow list: if false;
+
+      // Claiming a username must atomically create its matching public_profile and bind to user account
+      allow create: if isVerified()
+        && isValidUsername(username)
+        && isValidUsernameClaim(incoming(), username)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/public_profiles/$(username))
+        && getAfter(/databases/$(database)/documents/public_profiles/$(username)).data.ownerId == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == username;
+
+      // Usernames are immutable once claimed; release requires atomic delete of public_profile
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidUsername(username)
+        && existing().ownerId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/public_profiles/$(username));
+    }
+
+    // --- 2. Opt-In Public Contact Profiles ---
+    match /public_profiles/{username} {
+      // Permanent discovery by exact @username handle
+      allow get: if isValidUsername(username);
+
+      // Open directory listing strictly enforces opt-in discoverability on resource.data
+      allow list: if resource.data.isDiscoverable == true;
+
+      // Creation must occur atomically with /usernames/{username} reservation
+      allow create: if isVerified()
+        && isValidUsername(username)
+        && isValidPublicProfile(incoming(), username)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(username))
+        && getAfter(/databases/$(database)/documents/usernames/$(username)).data.ownerId == request.auth.uid;
+
+      // Action-based update preserving immutable username, ownerId, createdAt
+      allow update: if isVerified()
+        && isValidUsername(username)
+        && isValidPublicProfile(incoming(), username)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update public contact details and discoverability
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'headline', 'bio', 'publicEmail',
+            'publicPhone', 'website', 'location', 'isDiscoverable', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerified()
+        && isValidUsername(username)
+        && existing().ownerId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/usernames/$(username));
+    }
+
+    // --- 3. Private User Account Records ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().username == '';
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Update display name / email metadata
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+          ||
+          // Action 2a: Claim first unique username atomically with registry and public profile
+          (
+            existing().username == ''
+            && isValidUsername(incoming().username)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+            && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.ownerId == request.auth.uid
+          )
+          ||
+          // Action 2b: Release claimed username atomically with deletion of registry and public profile
+          (
+            existing().username != ''
+            && incoming().username == ''
+            && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt'])
+            && !existsAfter(/databases/$(database)/documents/usernames/$(existing().username))
+            && !existsAfter(/databases/$(database)/documents/public_profiles/$(existing().username))
+          )
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // --- 4. Private Personal Contacts Vault (Subcollection) ---
+      match /contacts/{contactId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(contactId)
+          && isParentUserOwner(userId);
+
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && resource.data.ownerId == request.auth.uid
+          && isParentUserOwner(userId);
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(contactId)
+          && isValidSavedContact(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentUserOwner(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(contactId)
+          && isValidSavedContact(incoming(), userId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isParentUserOwner(userId)
+          && (
+            // Action: Edit personal contact details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'email', 'notes', 'linkedUsername', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(contactId)
+          && existing().ownerId == request.auth.uid
+          && isParentUserOwner(userId);
+      }
+    }
+  }
+}

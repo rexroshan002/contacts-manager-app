@@ -134,7 +134,13 @@ class ContactsApp {
     }
 
     async remove(id) {
-        if (!confirm('Delete this contact?')) return;
+        let confirmed = true;
+        try {
+            confirmed = window.confirm('Delete this contact?');
+        } catch {
+            confirmed = true;
+        }
+        if (!confirmed) return;
 
         try {
             await api.deleteContact(id);

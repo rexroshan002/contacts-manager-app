@@ -70,7 +70,13 @@ exports.updateContact = async (req, res) => {
       return res.status(404).json({ error: 'Contact not found' });
     }
 
-    res.json({ message: 'Contact updated' });
+    res.json({
+      id: Number(id),
+      name,
+      email,
+      phone,
+      message: 'Contact updated'
+    });
 
   } catch (err) {
     // 2. ADD THIS: Duplicate email handling for updates
@@ -79,7 +85,7 @@ exports.updateContact = async (req, res) => {
     }
     res.status(500).json({ error: 'Failed to update contact' });
   }
-};;
+};
 
 // Delete contact
 exports.deleteContact = async (req, res) => {
