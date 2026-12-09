@@ -54,4 +54,4 @@ export interface SavedContactInput {
   linkedUsername: string;
 }
 
-export type ActiveTab = 'discover' | 'my-handle' | 'vault' | 'free-tier';
+export type ActiveTab = 'explore' | 'directories' | 'my-card' | 'vault';

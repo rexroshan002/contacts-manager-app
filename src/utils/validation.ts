@@ -182,3 +182,35 @@ export function mergeDirectoryProfiles(
     hasLiveProfiles: liveProfiles.length > 0,
   };
 }
+
+export function normalizePhoneKey(phone: string): string {
+  return phone.replace(/[^\d+]/g, '');
+}
+
+export function getHandleInlineHint(raw: string): {
+  tone: 'idle' | 'valid' | 'warning';
+  normalized: string;
+  text: string;
+} {
+  const normalized = normalizeUsername(raw);
+  if (!normalized) {
+    return {
+      tone: 'idle',
+      normalized: '',
+      text: '3–30 characters: lowercase letters, numbers, hyphens, or underscores.',
+    };
+  }
+  const check = validateUsername(normalized);
+  if (check.valid) {
+    return {
+      tone: 'valid',
+      normalized,
+      text: `Ready to check @${normalized}`,
+    };
+  }
+  return {
+    tone: 'warning',
+    normalized,
+    text: check.error || 'Choose 3–30 lowercase letters, numbers, hyphens, or underscores.',
+  };
+}

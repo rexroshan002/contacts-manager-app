@@ -24,7 +24,12 @@ import type {
   SavedContactInput,
   UserAccount,
 } from './types/contacts';
-import { mergeDirectoryProfiles, normalizeUsername } from './utils/validation';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  mergeDirectoryProfiles,
+  normalizePhoneKey,
+  normalizeUsername,
+} from './utils/validation';
 import { getAppBaseUrl } from './utils/vcard';
 import {
   buildSavedContactQrPayload,
@@ -33,9 +38,9 @@ import {
 } from './utils/qrPayload';
 import { TopNav } from './components/TopNav';
 import { DiscoverView } from './components/DiscoverView';
+import { DirectoriesView, type PublicDirectoryCategory } from './components/DirectoriesView';
 import { MyHandleView } from './components/MyHandleView';
 import { VaultView } from './components/VaultView';
-import { FreeTierView } from './components/FreeTierView';
 import { ProfileDetailModal } from './components/ProfileDetailModal';
 import { QrShareModal } from './components/QrShareModal';
 
@@ -61,7 +66,8 @@ function writeLocalVault(items: SavedContact[]): void {
 }
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('discover');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('explore');
+  const [directoryCategory, setDirectoryCategory] = useState<PublicDirectoryCategory>('all');
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -90,11 +96,28 @@ export const App: React.FC = () => {
     typeof window !== 'undefined' ? readLocalVault() : []
   );
 
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [toast, setToast] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
 
-  const showToast = useCallback((text: string, type: 'success' | 'error' = 'success') => {
-    setToast({ text, type });
-  }, []);
+  const showToast = useCallback(
+    (
+      text: string,
+      type: 'success' | 'error' = 'success',
+      action?: { label: string; onClick: () => void }
+    ) => {
+      setToast({
+        text,
+        type,
+        actionLabel: action?.label,
+        onAction: action?.onClick,
+      });
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -215,6 +238,15 @@ export const App: React.FC = () => {
     return set;
   }, [activeContacts]);
 
+  const savedPhones = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of activeContacts) {
+      const normalized = normalizePhoneKey(c.phone);
+      if (normalized) set.add(normalized);
+    }
+    return set;
+  }, [activeContacts]);
+
   async function handleSignIn() {
     setAuthBusy(true);
     try {
@@ -299,9 +331,21 @@ export const App: React.FC = () => {
   }
 
   async function handleAddVaultContact(input: SavedContactInput) {
+    const viewVaultAction =
+      activeTab !== 'vault'
+        ? {
+            label: 'View Vault',
+            onClick: () => {
+              setSelectedProfile(null);
+              setActiveTab('vault');
+              setToast(null);
+            },
+          }
+        : undefined;
+
     if (user) {
       await createVaultContact(user.uid, input);
-      showToast('Contact saved to cloud vault.');
+      showToast('Contact saved to cloud vault.', 'success', viewVaultAction);
     } else {
       const next: SavedContact = {
         id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -311,7 +355,7 @@ export const App: React.FC = () => {
       const updated = [...localContacts, next].sort((a, b) => a.name.localeCompare(b.name));
       setLocalContacts(updated);
       writeLocalVault(updated);
-      showToast('Contact saved locally.');
+      showToast('Contact saved to My Vault.', 'success', viewVaultAction);
     }
   }
 
@@ -360,7 +404,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-[#F8F8F6] text-stone-950">
       <TopNav
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -379,16 +423,30 @@ export const App: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-20 right-5 z-50 max-w-sm bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg flex items-center gap-3"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-auto sm:top-20 sm:right-5 z-50 sm:max-w-sm bg-stone-950 text-white text-sm px-4 py-3 rounded-xl shadow-lg flex items-center justify-between sm:justify-start gap-3 animate-toast-in"
         >
-          <span className={toast.type === 'error' ? 'text-red-300 font-medium' : 'text-white'}>
+          {toast.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 animate-check-pop" aria-hidden="true" />
+          )}
+          <span className={toast.type === 'error' ? 'text-red-200 font-medium' : 'text-white'}>
             {toast.text}
           </span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              onClick={toast.onAction}
+              className="text-blue-300 hover:text-blue-200 font-medium text-xs whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {toast.actionLabel}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setToast(null)}
             aria-label="Dismiss notification"
-            className="text-slate-400 hover:text-white text-xs cursor-pointer"
+            className="text-stone-400 hover:text-white text-xs cursor-pointer shrink-0"
           >
             Close
           </button>
@@ -396,7 +454,7 @@ export const App: React.FC = () => {
       )}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10">
-        {activeTab === 'discover' && (
+        {activeTab === 'explore' && (
           <DiscoverView
             profiles={directoryProfiles}
             hasLiveProfiles={hasLiveProfiles}
@@ -411,9 +469,24 @@ export const App: React.FC = () => {
             }}
             onGoClaimHandle={(handle) => {
               if (handle) setSuggestedHandle(handle);
-              setActiveTab('my-handle');
+              setActiveTab('my-card');
+            }}
+            onOpenDirectories={(cat) => {
+              setDirectoryCategory(cat);
+              setActiveTab('directories');
             }}
             savedHandles={savedHandles}
+            onOpenPhoneQr={(payload) => {
+              setQrModalContact(null);
+              setQrModalCustomPayload(payload);
+            }}
+          />
+        )}
+
+        {activeTab === 'directories' && (
+          <DirectoriesView
+            initialCategory={directoryCategory}
+            savedPhones={savedPhones}
             onSaveDirectoryContact={handleAddVaultContact}
             onOpenPhoneQr={(payload) => {
               setQrModalContact(null);
@@ -422,7 +495,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {activeTab === 'my-handle' && (
+        {activeTab === 'my-card' && (
           <MyHandleView
             user={user}
             authReady={authReady}
@@ -458,19 +531,12 @@ export const App: React.FC = () => {
             }}
           />
         )}
-
-        {activeTab === 'free-tier' && (
-          <FreeTierView
-            onGoClaim={() => setActiveTab('my-handle')}
-            onGoDiscover={() => setActiveTab('discover')}
-          />
-        )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <span>Contacts Manager · Public directories, @username handles &amp; personal vault</span>
-          <span>Powered by Firebase Firestore free tier · No subscriptions</span>
+      <footer className="border-t border-stone-200 bg-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
+          <span>Contacts Manager · Permanent @username cards, public directories &amp; private vault</span>
+          <span>Free forever · Open vCard &amp; QR standards</span>
         </div>
       </footer>
 

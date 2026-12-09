@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Download } from 'lucide-react';
+import { Check, Download } from 'lucide-react';
 
 interface QrCodeGraphicProps {
   value: string;
@@ -19,6 +19,7 @@ export const QrCodeGraphic: React.FC<QrCodeGraphicProps> = ({
 }) => {
   const [dataUrl, setDataUrl] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+  const [downloaded, setDownloaded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -29,7 +30,7 @@ export const QrCodeGraphic: React.FC<QrCodeGraphicProps> = ({
       margin: 2,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#0f172a',
+        dark: '#111111',
         light: '#ffffff',
       },
     })
@@ -53,12 +54,14 @@ export const QrCodeGraphic: React.FC<QrCodeGraphicProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setDownloaded(true);
+    window.setTimeout(() => setDownloaded(false), 1800);
   }
 
   return (
     <div className={`flex flex-col items-center ${compact ? 'gap-3' : 'gap-4'}`}>
       <div
-        className="bg-white border border-slate-200 rounded-xl p-3 flex items-center justify-center"
+        className="bg-white border border-stone-200 rounded-xl p-3 flex items-center justify-center transition-shadow duration-150 hover:shadow-[0_4px_16px_rgba(17,17,17,0.08)]"
         style={{ width: size + 24, height: size + 24 }}
       >
         {error ? (
@@ -69,12 +72,12 @@ export const QrCodeGraphic: React.FC<QrCodeGraphicProps> = ({
             alt={`QR code for ${label}`}
             width={size}
             height={size}
-            className="block rounded-sm"
+            className="block rounded-sm animate-view-in"
             style={{ imageRendering: 'pixelated' }}
           />
         ) : (
           <div
-            className="bg-slate-100 animate-pulse rounded"
+            className="bg-stone-100 animate-pulse rounded"
             style={{ width: size, height: size }}
             aria-label="Generating QR code"
           />
@@ -85,10 +88,19 @@ export const QrCodeGraphic: React.FC<QrCodeGraphicProps> = ({
         type="button"
         onClick={handleDownload}
         disabled={!dataUrl}
-        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+        className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-200 hover:bg-stone-50 hover:border-stone-300 active:scale-[0.98] disabled:opacity-50 rounded-lg transition-[transform,background-color,border-color] duration-150 whitespace-nowrap cursor-pointer"
       >
-        <Download className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Download QR (.png)</span>
+        {downloaded ? (
+          <>
+            <Check className="w-3.5 h-3.5 text-emerald-600 animate-check-pop" aria-hidden="true" />
+            <span className="text-emerald-700">Downloaded PNG</span>
+          </>
+        ) : (
+          <>
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Download QR (.png)</span>
+          </>
+        )}
       </button>
     </div>
   );

@@ -7,6 +7,8 @@ import {
   validateSavedContactInput,
   filterPublicProfiles,
   mergeDirectoryProfiles,
+  normalizePhoneKey,
+  getHandleInlineHint,
 } from './validation';
 import {
   buildProfileVCard,
@@ -172,4 +174,13 @@ test('vCard builder and share URL produce valid RFC 6350 output', () => {
     'https://roshan.github.io/contacts-manager'
   );
   assert.equal(getInitials('Alex Rivera'), 'AR');
+});
+
+test('normalizePhoneKey and getHandleInlineHint support persistent save checks and instant handle guidance', () => {
+  assert.equal(normalizePhoneKey('1-800-222-1222'), '18002221222');
+  assert.equal(normalizePhoneKey('+1 (555) 019-2834'), '+15550192834');
+  assert.equal(getHandleInlineHint('').tone, 'idle');
+  assert.equal(getHandleInlineHint('ab').tone, 'warning');
+  assert.equal(getHandleInlineHint('@Alex_Dev').tone, 'valid');
+  assert.equal(getHandleInlineHint('@Alex_Dev').normalized, 'alex_dev');
 });

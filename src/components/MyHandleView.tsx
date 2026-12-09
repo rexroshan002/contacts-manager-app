@@ -4,17 +4,13 @@ import {
   Check,
   Copy,
   Download,
-  ExternalLink,
-  Mail,
-  Phone,
-  Globe,
-  MapPin,
   Search,
   Trash2,
 } from 'lucide-react';
 import type { PublicProfile, PublicProfileInput } from '../types/contacts';
 import {
   SCHEMA_LIMITS,
+  getHandleInlineHint,
   normalizeUsername,
   validatePublicProfileInput,
   validateUsername,
@@ -24,11 +20,10 @@ import {
   buildProfileVCard,
   downloadVCard,
   getAppBaseUrl,
-  getInitials,
 } from '../utils/vcard';
 import { checkUsernameAvailability } from '../firebase/service';
 import { extractReadableError } from '../firebase/errors';
-import { QrCodeGraphic } from './QrCodeGraphic';
+import { InteractiveCallingCard } from './InteractiveCallingCard';
 
 interface MyHandleViewProps {
   user: User | null;
@@ -203,7 +198,8 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
     }
   }
 
-  const previewHandle = myProfile?.username || normalizeUsername(handleInput) || 'yourname';
+  const normalizedDraft = normalizeUsername(handleInput);
+  const previewHandle = myProfile?.username || normalizedDraft || 'yourname';
   const appBaseUrl = getAppBaseUrl();
   const shareUrl = appBaseUrl
     ? buildHandleShareUrl(previewHandle, appBaseUrl)
@@ -219,42 +215,173 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
     }
   }
 
+  const guessDisplayName = normalizedDraft
+    ? normalizedDraft
+        .split(/[-_]+/)
+        .filter(Boolean)
+        .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+        .join(' ')
+    : 'Your Name';
+
   const previewProfile: PublicProfile = {
     username: previewHandle,
     ownerId: user?.uid || 'preview',
-    displayName: displayName.trim() || 'Your Name',
-    headline: headline.trim(),
+    displayName: displayName.trim() || guessDisplayName,
+    headline: headline.trim() || (user ? '' : 'Your permanent public contact card'),
     bio: bio.trim(),
-    publicEmail: publicEmail.trim(),
-    publicPhone: publicPhone.trim(),
+    publicEmail: publicEmail.trim() || (user ? '' : `${previewHandle}@domain.com`),
+    publicPhone: publicPhone.trim() || (user ? '' : '+1 (555) 010-2040'),
     website: website.trim(),
-    location: location.trim(),
+    location: location.trim() || (user ? '' : 'Ready to claim free forever'),
     isDiscoverable,
   };
 
+  const handleHint = getHandleInlineHint(handleInput);
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 animate-view-in">
       <div className="max-w-2xl">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-          {myProfile ? `Manage @${myProfile.username}` : 'Claim your permanent @username'}
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-950">
+          {myProfile ? `Manage @${myProfile.username}` : 'Build & claim your @username card'}
         </h1>
-        <p className="mt-2 text-sm sm:text-base text-slate-600 leading-relaxed">
+        <p className="mt-2 text-sm sm:text-base text-stone-600 leading-relaxed">
           {myProfile
-            ? 'Anyone can discover your contact card forever using your handle or permanent link. Edit your details below anytime.'
+            ? 'Anyone can discover your contact card forever using your handle or QR code. Edit your public details below anytime.'
             : 'Reserve a unique lowercase handle so friends, clients, and collaborators can always find your latest contact details.'}
         </p>
       </div>
 
-      {/* Availability Checker when handle is not yet claimed */}
-      {!myProfile && (
+      {/* Signed-out studio: Availability Checker + Live Obsidian Calling Card Preview */}
+      {!myProfile && !user && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <section
+            aria-labelledby="availability-heading"
+            className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-6 sm:p-8"
+          >
+            <h2 id="availability-heading" className="text-base font-semibold text-stone-950">
+              1. Check handle availability
+            </h2>
+            <p className="mt-1 text-sm text-stone-500">
+              3–30 characters: lowercase letters, numbers, hyphens, or underscores.
+            </p>
+
+            <form
+              onSubmit={handleCheckAvailability}
+              className="mt-4 flex flex-col sm:flex-row gap-3"
+            >
+              <div className="relative flex-1">
+                <label htmlFor="claim-handle-input" className="sr-only">
+                  Desired username
+                </label>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-medium text-stone-400"
+                >
+                  @
+                </span>
+                <input
+                  id="claim-handle-input"
+                  type="text"
+                  value={handleInput}
+                  onChange={(e) => {
+                    setHandleInput(e.target.value);
+                    if (availabilityState.status !== 'idle') {
+                      setAvailabilityState({ status: 'idle', handle: '', message: '' });
+                    }
+                  }}
+                  maxLength={SCHEMA_LIMITS.usernameMax + 1}
+                  placeholder="alex_rivera"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full h-11 pl-8 pr-4 font-mono text-sm text-stone-950 bg-stone-50 border border-stone-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={availabilityState.status === 'checking'}
+                className="h-11 px-4 inline-flex items-center justify-center gap-2 text-sm font-medium text-stone-800 bg-stone-100 hover:bg-stone-200 active:scale-[0.98] disabled:opacity-60 rounded-lg transition-[transform,background-color] duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Search className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {availabilityState.status === 'checking' ? 'Checking...' : 'Check Availability'}
+                </span>
+              </button>
+            </form>
+
+            {availabilityState.status !== 'idle' ? (
+              <p
+                role="status"
+                data-testid="availability-result"
+                className={`mt-3 text-sm font-medium animate-view-in ${
+                  availabilityState.status === 'available'
+                    ? 'text-emerald-700'
+                    : availabilityState.status === 'checking'
+                      ? 'text-stone-600'
+                      : 'text-red-600'
+                }`}
+              >
+                {availabilityState.message}
+              </p>
+            ) : handleInput.trim().length > 0 ? (
+              <p
+                className={`mt-3 text-xs font-medium ${
+                  handleHint.tone === 'valid'
+                    ? 'text-emerald-700'
+                    : handleHint.tone === 'warning'
+                      ? 'text-amber-700'
+                      : 'text-stone-500'
+                }`}
+              >
+                {handleHint.text}
+              </p>
+            ) : null}
+
+            {authReady && (
+              <div className="mt-6 pt-6 border-t border-stone-100 space-y-3">
+                <div>
+                  <p className="text-sm font-medium text-stone-950">
+                    2. Sign in with Google to lock your handle forever
+                  </p>
+                  <p className="text-xs text-stone-500 mt-1 leading-relaxed">
+                    Free forever with zero subscriptions. Your Google login proves ownership so nobody else can edit your card, and activates your live permanent link &amp; QR pass.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  disabled={authBusy}
+                  className="px-5 py-2.5 text-sm font-medium text-white bg-stone-950 hover:bg-stone-800 active:scale-[0.98] disabled:opacity-60 rounded-lg transition-[transform,background-color] duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {authBusy
+                    ? 'Signing in...'
+                    : availabilityState.status === 'available'
+                      ? `Sign in to Claim @${availabilityState.handle}`
+                      : 'Sign in with Google'}
+                </button>
+              </div>
+            )}
+          </section>
+
+          <aside className="lg:col-span-5">
+            <InteractiveCallingCard
+              profile={previewProfile}
+              caption="Live Preview"
+            />
+          </aside>
+        </div>
+      )}
+
+      {/* Signed-in Availability Checker when handle is not yet claimed */}
+      {!myProfile && user && (
         <section
           aria-labelledby="availability-heading"
-          className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8"
+          className="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8"
         >
-          <h2 id="availability-heading" className="text-base font-semibold text-slate-900">
+          <h2 id="availability-heading" className="text-base font-semibold text-stone-950">
             1. Check handle availability
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-stone-500">
             3–30 characters: lowercase letters, numbers, hyphens, or underscores.
           </p>
 
@@ -268,7 +395,7 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
               </label>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-medium text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-sm font-medium text-stone-400"
               >
                 @
               </span>
@@ -286,14 +413,14 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                 placeholder="alex_rivera"
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full h-11 pl-8 pr-4 font-mono text-sm text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                className="w-full h-11 pl-8 pr-4 font-mono text-sm text-stone-950 bg-stone-50 border border-stone-200 rounded-lg focus:bg-white focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
             </div>
 
             <button
               type="submit"
               disabled={availabilityState.status === 'checking'}
-              className="h-11 px-4 inline-flex items-center justify-center gap-2 text-sm font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-11 px-4 inline-flex items-center justify-center gap-2 text-sm font-medium text-stone-800 bg-stone-100 hover:bg-stone-200 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Search className="w-4 h-4" aria-hidden="true" />
               <span>
@@ -302,83 +429,53 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
             </button>
           </form>
 
-          {availabilityState.status !== 'idle' && (
+          {availabilityState.status !== 'idle' ? (
             <p
               role="status"
               data-testid="availability-result"
-              className={`mt-3 text-sm font-medium ${
+              className={`mt-3 text-sm font-medium animate-view-in ${
                 availabilityState.status === 'available'
                   ? 'text-emerald-700'
                   : availabilityState.status === 'checking'
-                    ? 'text-slate-600'
+                    ? 'text-stone-600'
                     : 'text-red-600'
               }`}
             >
               {availabilityState.message}
             </p>
-          )}
-
-          {authReady && !user && (
-            <div className="mt-6 pt-6 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-3 flex-1">
-                <div>
-                  <p className="text-sm font-medium text-slate-900">
-                    Sign in with Google to reserve your handle permanently
-                  </p>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Free forever with zero subscriptions. Your Google login proves ownership so nobody else can edit your card, and generates a permanent scannable QR link.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onSignIn}
-                  disabled={authBusy}
-                  className="px-5 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {authBusy
-                    ? 'Signing in...'
-                    : availabilityState.status === 'available'
-                      ? `Sign in to Claim @${availabilityState.handle}`
-                      : 'Sign in with Google'}
-                </button>
-              </div>
-
-              {validateUsername(handleInput).valid && (
-                <div className="pt-4 md:pt-0 md:pl-6 border-t md:border-t-0 md:border-l border-slate-100 flex flex-col items-center shrink-0">
-                  <QrCodeGraphic
-                    value={shareUrl}
-                    label={`@${previewHandle}`}
-                    filename={`${previewHandle}-link-qr.png`}
-                    size={132}
-                    compact
-                  />
-                  <p className="mt-2 font-mono text-[11px] text-slate-500">
-                    Preview QR · @{previewHandle}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
+          ) : handleInput.trim().length > 0 ? (
+            <p
+              className={`mt-3 text-xs font-medium ${
+                handleHint.tone === 'valid'
+                  ? 'text-emerald-700'
+                  : handleHint.tone === 'warning'
+                    ? 'text-amber-700'
+                    : 'text-stone-500'
+              }`}
+            >
+              {handleHint.text}
+            </p>
+          ) : null}
         </section>
       )}
 
       {/* Permanent Share Banner when claimed */}
       {myProfile && (
-        <section className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <section className="bg-white border border-stone-200 rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-500">Your permanent discovery link</p>
-            <p className="mt-1 font-mono text-sm text-slate-900 truncate">{shareUrl}</p>
+            <p className="text-xs font-medium text-stone-500">Your permanent discovery link</p>
+            <p className="mt-1 font-mono text-sm text-stone-950 truncate">{shareUrl}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={copyShareUrl}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               {copiedLink ? (
                 <>
-                  <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                  <span>Copied Link</span>
+                  <Check className="w-4 h-4 text-emerald-600 animate-check-pop" aria-hidden="true" />
+                  <span className="text-emerald-700">Copied Link</span>
                 </>
               ) : (
                 <>
@@ -395,7 +492,7 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                   buildProfileVCard(myProfile, appBaseUrl)
                 )
               }
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-stone-700 bg-white border border-stone-200 hover:bg-stone-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               <span>Export vCard</span>
@@ -409,13 +506,13 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <form
             onSubmit={handleSaveForm}
-            className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5"
+            className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 space-y-5"
           >
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-stone-950">
                 {myProfile ? 'Public Contact Card Details' : '2. Publish your Public Contact Card'}
               </h2>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-stone-500">
                 Only fields you enter here are public. Leave anything blank to keep it private.
               </p>
             </div>
@@ -428,7 +525,7 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="profile-name" className="block text-sm font-medium text-slate-700 mb-1.5">
+                <label htmlFor="profile-name" className="block text-sm font-medium text-stone-700 mb-1.5">
                   Display name *
                 </label>
                 <input
@@ -440,12 +537,12 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Alex Rivera"
-                  className="w-full h-10 px-3 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  className="w-full h-10 px-3 text-sm text-stone-950 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
               <div>
-                <label htmlFor="profile-location" className="block text-sm font-medium text-slate-700 mb-1.5">
+                <label htmlFor="profile-location" className="block text-sm font-medium text-stone-700 mb-1.5">
                   Location
                 </label>
                 <input
@@ -455,13 +552,13 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Seattle, WA"
-                  className="w-full h-10 px-3 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  className="w-full h-10 px-3 text-sm text-stone-950 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="profile-headline" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="profile-headline" className="block text-sm font-medium text-stone-700 mb-1.5">
                 Headline / Role
               </label>
               <input
@@ -471,13 +568,13 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
                 placeholder="Product Designer · Open to collaborations"
-                className="w-full h-10 px-3 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                className="w-full h-10 px-3 text-sm text-stone-950 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="profile-email" className="block text-sm font-medium text-slate-700 mb-1.5">
+                <label htmlFor="profile-email" className="block text-sm font-medium text-stone-700 mb-1.5">
                   Public email
                 </label>
                 <input
@@ -487,12 +584,12 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                   value={publicEmail}
                   onChange={(e) => setPublicEmail(e.target.value)}
                   placeholder="you@domain.com"
-                  className="w-full h-10 px-3 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  className="w-full h-10 px-3 text-sm text-stone-950 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
 
               <div>
-                <label htmlFor="profile-phone" className="block text-sm font-medium text-slate-700 mb-1.5">
+                <label htmlFor="profile-phone" className="block text-sm font-medium text-stone-700 mb-1.5">
                   Public phone
                 </label>
                 <input
@@ -502,13 +599,13 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                   value={publicPhone}
                   onChange={(e) => setPublicPhone(e.target.value)}
                   placeholder="+1 (555) 019-2834"
-                  className="w-full h-10 px-3 font-mono text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                  className="w-full h-10 px-3 font-mono text-sm text-stone-950 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="profile-website" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="profile-website" className="block text-sm font-medium text-stone-700 mb-1.5">
                 Website or portfolio
               </label>
               <input
@@ -518,12 +615,12 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}
                 placeholder="https://yourwebsite.com"
-                className="w-full h-10 px-3 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                className="w-full h-10 px-3 text-sm text-stone-950 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
             </div>
 
             <div>
-              <label htmlFor="profile-bio" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="profile-bio" className="block text-sm font-medium text-stone-700 mb-1.5">
                 Short bio or contact note
               </label>
               <textarea
@@ -533,24 +630,24 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="Tell people the best way to reach you..."
-                className="w-full p-3 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 resize-y"
+                className="w-full p-3 text-sm text-stone-950 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 resize-y"
               />
-              <p className="mt-1 text-xs text-slate-400 tabular-nums text-right">
+              <p className="mt-1 text-xs text-stone-400 tabular-nums text-right">
                 {bio.length}/{SCHEMA_LIMITS.bioMax}
               </p>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-start gap-3">
+            <div className="pt-2 border-t border-stone-100 flex items-start gap-3">
               <input
                 id="profile-discoverable"
                 type="checkbox"
                 checked={isDiscoverable}
                 onChange={(e) => setIsDiscoverable(e.target.checked)}
-                className="mt-1 w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-blue-500 cursor-pointer"
+                className="mt-1 w-4 h-4 rounded border-stone-300 text-stone-950 focus:ring-blue-500 cursor-pointer"
               />
-              <label htmlFor="profile-discoverable" className="text-sm text-slate-700 cursor-pointer">
-                <span className="font-medium text-slate-900">List in Public Directory</span>
-                <span className="block text-xs text-slate-500 mt-0.5">
+              <label htmlFor="profile-discoverable" className="text-sm text-stone-700 cursor-pointer">
+                <span className="font-medium text-stone-950">List in Public Directory</span>
+                <span className="block text-xs text-stone-500 mt-0.5">
                   When unchecked, your card is hidden from directory search and only reachable by people who know your exact @username.
                 </span>
               </label>
@@ -574,7 +671,7 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmRelease(false)}
-                      className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-950 cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -590,7 +687,7 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
                   </button>
                 )
               ) : (
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-stone-500">
                   Handle is reserved atomically and free forever.
                 </span>
               )}
@@ -598,7 +695,7 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-5 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                className="px-5 py-2.5 text-sm font-medium text-white bg-stone-950 hover:bg-stone-800 active:scale-[0.98] disabled:opacity-60 rounded-lg transition-[transform,background-color] duration-150 whitespace-nowrap cursor-pointer"
               >
                 {submitting
                   ? 'Saving...'
@@ -609,109 +706,12 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
             </div>
           </form>
 
-          {/* Live Card Preview */}
-          <aside className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Live Public Card Preview</h2>
-              <span className="text-xs text-slate-500">
-                {isDiscoverable ? 'Public directory' : 'Direct link only'}
-              </span>
-            </div>
-
-            <div className="pt-4 border-t border-slate-100">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-xl bg-slate-900 text-white font-semibold flex items-center justify-center shrink-0">
-                  {getInitials(previewProfile.displayName)}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-lg font-bold text-slate-900 truncate">
-                    {previewProfile.displayName}
-                  </p>
-                  <p className="font-mono text-xs text-blue-700 truncate">
-                    @{previewProfile.username}
-                  </p>
-                </div>
-              </div>
-
-              {previewProfile.headline && (
-                <p className="mt-3 text-sm text-slate-700">{previewProfile.headline}</p>
-              )}
-
-              {previewProfile.bio && (
-                <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
-                  {previewProfile.bio}
-                </p>
-              )}
-
-              <div className="mt-5 pt-4 border-t border-slate-100 space-y-2.5 text-sm text-slate-700">
-                {previewProfile.publicEmail && (
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Mail className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{previewProfile.publicEmail}</span>
-                  </div>
-                )}
-                {previewProfile.publicPhone && (
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Phone className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                    <span className="font-mono tabular-nums truncate">
-                      {previewProfile.publicPhone}
-                    </span>
-                  </div>
-                )}
-                {previewProfile.website && (
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Globe className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                    <span className="text-blue-700 truncate">
-                      {previewProfile.website.replace(/^https?:\/\//, '')}
-                    </span>
-                  </div>
-                )}
-                {previewProfile.location && (
-                  <div className="flex items-center gap-2.5 truncate">
-                    <MapPin className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{previewProfile.location}</span>
-                  </div>
-                )}
-                {!previewProfile.publicEmail &&
-                  !previewProfile.publicPhone &&
-                  !previewProfile.website &&
-                  !previewProfile.location && (
-                    <p className="text-xs text-slate-400">
-                      Add an email, phone, website, or location to display on your card.
-                    </p>
-                  )}
-              </div>
-
-              <div className="mt-5 pt-5 border-t border-slate-100 flex flex-col items-center text-center">
-                <p className="text-xs font-medium text-slate-700 mb-3">
-                  Scannable @{previewProfile.username} QR Code
-                </p>
-                <QrCodeGraphic
-                  value={shareUrl}
-                  label={`@${previewProfile.username}`}
-                  filename={`${previewProfile.username}-link-qr.png`}
-                  size={168}
-                  compact
-                />
-                <p className="mt-2.5 text-xs text-slate-500 max-w-[240px] leading-relaxed">
-                  Scan with any phone camera to open this permanent public contact card.
-                </p>
-              </div>
-
-              {myProfile && (
-                <div className="mt-5 pt-4 border-t border-slate-100 flex justify-center">
-                  <a
-                    href={shareUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:underline"
-                  >
-                    <span>Open public permalink</span>
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                  </a>
-                </div>
-              )}
-            </div>
+          {/* Live Interactive Obsidian Calling Card Preview */}
+          <aside className="lg:col-span-5 lg:sticky lg:top-24">
+            <InteractiveCallingCard
+              profile={previewProfile}
+              showPermalink={Boolean(myProfile)}
+            />
           </aside>
         </div>
       )}
