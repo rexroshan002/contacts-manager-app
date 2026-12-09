@@ -8,7 +8,12 @@ import {
   filterPublicProfiles,
   mergeDirectoryProfiles,
 } from './validation';
-import { buildProfileVCard, buildHandleShareUrl, getInitials } from './vcard';
+import {
+  buildProfileVCard,
+  buildHandleShareUrl,
+  getAppBaseUrl,
+  getInitials,
+} from './vcard';
 import type { PublicProfile } from '../types/contacts';
 
 test('normalizeUsername strips leading @ and lowercases input', () => {
@@ -154,6 +159,17 @@ test('vCard builder and share URL produce valid RFC 6350 output', () => {
   assert.equal(
     buildHandleShareUrl('alexrivera', 'https://contacts.example.com/'),
     'https://contacts.example.com/?u=alexrivera'
+  );
+  assert.equal(
+    buildHandleShareUrl(
+      'alexrivera',
+      'https://roshan.github.io/contacts-manager/index.html?u=someone#top'
+    ),
+    'https://roshan.github.io/contacts-manager/?u=alexrivera'
+  );
+  assert.equal(
+    getAppBaseUrl('https://roshan.github.io/contacts-manager/'),
+    'https://roshan.github.io/contacts-manager'
   );
   assert.equal(getInitials('Alex Rivera'), 'AR');
 });

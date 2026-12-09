@@ -17,6 +17,7 @@ import {
   buildHandleShareUrl,
   buildProfileVCard,
   downloadVCard,
+  getAppBaseUrl,
   getInitials,
 } from '../utils/vcard';
 import { buildProfileQrPayload, type QrShareMode } from '../utils/qrPayload';
@@ -58,11 +59,11 @@ export const ProfileDetailModal: React.FC<ProfileDetailModalProps> = ({
 
   if (!profile) return null;
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const shareUrl = origin
-    ? buildHandleShareUrl(profile.username, origin)
-    : `/?u=${profile.username}`;
-  const qrPayload = buildProfileQrPayload(profile, qrMode, origin || 'https://contacts.app');
+  const appBaseUrl = getAppBaseUrl();
+  const shareUrl = appBaseUrl
+    ? buildHandleShareUrl(profile.username, appBaseUrl)
+    : `./?u=${profile.username}`;
+  const qrPayload = buildProfileQrPayload(profile, qrMode, appBaseUrl || 'https://contacts.app');
 
   async function copyText(key: string, value: string) {
     try {
@@ -362,7 +363,7 @@ export const ProfileDetailModal: React.FC<ProfileDetailModalProps> = ({
                   onClick={() =>
                     downloadVCard(
                       `${profile.username}.vcf`,
-                      buildProfileVCard(profile, origin)
+                      buildProfileVCard(profile, appBaseUrl)
                     )
                   }
                   className="w-full sm:w-auto h-11 sm:h-10 inline-flex items-center justify-center gap-2 px-4 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"

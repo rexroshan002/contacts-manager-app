@@ -23,6 +23,7 @@ import {
   buildHandleShareUrl,
   buildProfileVCard,
   downloadVCard,
+  getAppBaseUrl,
   getInitials,
 } from '../utils/vcard';
 import { checkUsernameAvailability } from '../firebase/service';
@@ -203,10 +204,10 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
   }
 
   const previewHandle = myProfile?.username || normalizeUsername(handleInput) || 'yourname';
-  const shareUrl =
-    typeof window !== 'undefined'
-      ? buildHandleShareUrl(previewHandle, window.location.origin)
-      : `/?u=${previewHandle}`;
+  const appBaseUrl = getAppBaseUrl();
+  const shareUrl = appBaseUrl
+    ? buildHandleShareUrl(previewHandle, appBaseUrl)
+    : `./?u=${previewHandle}`;
 
   async function copyShareUrl() {
     try {
@@ -391,10 +392,7 @@ export const MyHandleView: React.FC<MyHandleViewProps> = ({
               onClick={() =>
                 downloadVCard(
                   `${myProfile.username}.vcf`,
-                  buildProfileVCard(
-                    myProfile,
-                    typeof window !== 'undefined' ? window.location.origin : ''
-                  )
+                  buildProfileVCard(myProfile, appBaseUrl)
                 )
               }
               className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"

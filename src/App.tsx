@@ -25,6 +25,7 @@ import type {
   UserAccount,
 } from './types/contacts';
 import { mergeDirectoryProfiles, normalizeUsername } from './utils/validation';
+import { getAppBaseUrl } from './utils/vcard';
 import {
   buildSavedContactQrPayload,
   type QrPayloadResult,
@@ -493,7 +494,7 @@ export const App: React.FC = () => {
             ? buildSavedContactQrPayload(
                 qrModalContact,
                 qrContactMode,
-                typeof window !== 'undefined' ? window.location.origin : ''
+                getAppBaseUrl()
               )
             : null)
         }

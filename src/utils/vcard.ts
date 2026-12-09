@@ -65,9 +65,24 @@ export function buildContactVCard(contact: SavedContact): string {
   return lines.join('\r\n');
 }
 
-export function buildHandleShareUrl(username: string, origin: string): string {
-  const cleanOrigin = origin.replace(/\/$/, '');
-  return `${cleanOrigin}/?u=${encodeURIComponent(username)}`;
+export function getAppBaseUrl(currentHref?: string): string {
+  const raw =
+    currentHref ?? (typeof window !== 'undefined' ? window.location.href : '');
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    const dirPath = parsed.pathname
+      .replace(/\/index\.html$/i, '')
+      .replace(/\/+$/, '');
+    return `${parsed.origin}${dirPath}`;
+  } catch {
+    return raw.split(/[?#]/)[0].replace(/\/index\.html$/i, '').replace(/\/+$/, '');
+  }
+}
+
+export function buildHandleShareUrl(username: string, baseUrl: string): string {
+  const cleanBase = getAppBaseUrl(baseUrl);
+  return `${cleanBase}/?u=${encodeURIComponent(username)}`;
 }
 
 export function downloadVCard(filename: string, content: string): void {

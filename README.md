@@ -1,97 +1,45 @@
-# 📇 Contacts Manager App
-**Live Full-Stack CRUD Application (Production Deployed)**
+# Contacts Manager
 
-A production-ready full-stack contact management system built and deployed independently using **Node.js, Express, MySQL, and Vanilla JavaScript**.
+A zero-subscription public `@username` contact directory, scannable QR code generator, emergency/public telephone directory, and private cloud-synced contacts vault powered by **React, Vite, TypeScript, Tailwind CSS, and Firebase (Firestore + Google Auth)**.
 
-🔗 **Live Demo:**
-Frontend: [https://contacts-manager-app-delta.vercel.app/](https://contacts-manager-app-delta.vercel.app/)
+## Features
 
-Backend API: [https://contacts-manager-app.up.railway.app/contacts](https://contacts-manager-app.up.railway.app/contacts)
+- **Permanent `@username` Profiles:** Claim a unique handle once, share a permanent `/?u=username` link, and update your contact details anytime.
+- **Scannable QR Codes:** Generate and download PNG QR codes for `@username` links, vCard contact files, direct phone dialers, and saved vault contacts.
+- **Default Public Directories:** Browse curated Emergency Numbers, Public Numbers & Citizen Helplines, and Telephone Directories by region with click-to-dial, QR sharing, and one-click saving.
+- **Private Contacts Vault:** Keep personal contacts locally or sync them privately across devices with Google Sign-In on the Firebase free tier.
 
-## 🎯 Project Overview
-This project demonstrates my ability to:
-* Design and implement RESTful APIs
-* Integrate a relational database (MySQL)
-* Manage environment variables securely
-* Handle backend deployment issues (timeouts, DB connectivity)
-* Deploy full-stack applications to production (Railway + Vercel)
-* Structure frontend logic using modular JavaScript architecture
+## Local Development
 
-The application performs complete CRUD operations with persistent storage and live production hosting.
-
-## 🏗 Architecture
-Frontend (Vercel) ⬇ REST API (Express.js on Railway) ⬇ MySQL Database (Railway Managed Service)
-
-The frontend dynamically detects local vs production environments and connects accordingly.
-
-## 🛠 Technical Stack
-### Frontend
-* HTML5 / CSS3
-* Vanilla JavaScript (ES Modules)
-* Fetch API
-* Modular structure (`api.js`, `main.js`, `utils.js`)
-
-### Backend
-* Node.js
-* Express.js
-* MySQL2
-* dotenv
-* CORS configuration
-* Error handling middleware
-
-### Deployment
-* Vercel (Frontend)
-* Railway (Backend + MySQL)
-* Environment-based configuration
-
-
-### 📁 Project Structure
-```
-contacts-manager-app/
-├── backend/
-│   ├── server.js # Express app entry point
-│   ├── db.js # MySQL connection configuration
-│   ├── routes/
-│   │   └── contacts.js # CRUD API routes
-│   ├── package.json
-│   ├── package-lock.json
-│   └── .env # Environment variables (not committed)
-│
-└── frontend/
-    ├── index.html # Main UI structure
-    ├── styles.css # Application styling
-    ├── api.js # API communication layer
-    ├── main.js # UI state & event handling
-    └── utils.js # Helper functions
+```bash
+npm install
+npm run dev
 ```
 
-## 🔑 Key Engineering Decisions
-* Used environment variables for database security instead of hardcoding credentials.
-* Separated frontend concerns (API layer vs UI state management).
-* Implemented proper async/await error handling.
-* Solved production connection issues (ETIMEDOUT) by configuring correct DB host and Railway networking.
-* Ensured frontend avoids `file://` CORS issues by using proper local server setup.
+Build and verify locally:
 
-## 📡 API Endpoints
-GET `/contacts` – Retrieve all contacts
-POST `/contacts` – Create a new contact
-PUT `/contacts/:id` – Update a contact
-DELETE `/contacts/:id` – Delete a contact
+```bash
+npm run lint
+npm run build
+npm start
+```
 
-## 💡 What This Project Proves
-* I can build and deploy full-stack applications independently.
-* I understand backend connectivity issues beyond just writing code.
-* I can debug production-level errors.
-* I can move a project from local development to public deployment.
+## Deploying to GitHub Pages
 
-## 🚀 Future Improvements
-* Authentication & authorization
-* Input validation layer (Joi / Zod)
-* Pagination and search
-* Rate limiting
-* Unit and integration testing
-* Dockerization
+1. Push your code to GitHub (`main` or `master` branch).
+2. In your GitHub repository, go to **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+3. The included workflow (`.github/workflows/deploy-pages.yml`) automatically builds `dist/` and publishes your site.
+4. In **Firebase Console → Authentication → Settings → Authorized domains**, add `<your-github-username>.github.io` so Google Sign-In works on your live GitHub Pages URL.
 
-## 👨‍💻 Developer
-**Rex Roshan**
-Full-Stack Developer
+## Deploying to Firebase Hosting
+
+1. Install the Firebase CLI if needed: `npm install -g firebase-tools`
+2. Sign in: `firebase login`
+3. Build and deploy:
+
+```bash
+npm run build
+firebase deploy --only hosting
+```
+
+*(If you edit `firestore.rules` later, deploy them with `firebase deploy --only firestore:rules`.)*

@@ -6,6 +6,11 @@ backend/node_modules/
 .env
 backend/.env
 
+# Build & tool artifacts
+dist/
+.firebase/
+.playwright-cli/
+
 # Logs
 *.log
 

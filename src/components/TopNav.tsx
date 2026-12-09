@@ -53,7 +53,7 @@ export const TopNav: React.FC<TopNavProps> = ({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Single text element wordmark */}
         <a
-          href="/"
+          href="./"
           onClick={(e) => {
             e.preventDefault();
             onSelectTab('discover');
